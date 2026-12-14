@@ -12,7 +12,6 @@
   <link rel="icon" type="image/png" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <title>CASIO fx-570ES PLUS — Scientific Calculator</title>
-  <meta name="claude:search" content="Interactive scientific calculator that looks and works like a Casio fx-570ES PLUS. Press the on-screen keys or use the keyboard for fractions, roots, logs, trigonometry, statistics, equations, matrices, vectors, complex numbers and base-N. Dark handheld calculator with an LCD screen." />
   <style>
     :root {
       --body-bg: #1e2126;
@@ -276,52 +275,6 @@
 
     .casio-editor-hint { font-size: 9px; opacity: 0.78; }
 
-    .lcd-modal {
-      position: absolute; inset: 19px 0 0 0;
-      background: var(--lcd-bg); color: var(--lcd-ink);
-      padding: 4px 7px;
-      font-family: "Consolas", "Courier New", monospace;
-      font-size: 10.5px; font-weight: 700;
-      display: none; flex-direction: column; gap: 3px;
-      z-index: 7; overflow-y: auto;
-    }
-
-    .lcd-modal.active { display: flex; }
-
-    .lcd-modal-hdr {
-      display: flex; justify-content: space-between; align-items: center;
-      border-bottom: 1px solid rgba(22, 29, 21, 0.25);
-      padding-bottom: 2px; font-size: 10px;
-    }
-
-    .lcd-modal-close {
-      cursor: pointer; padding: 0 4px;
-      border: 1px solid var(--lcd-ink); border-radius: 2px;
-      font-size: 9px; line-height: 1.3;
-    }
-
-    .lcd-modal input {
-      background: rgba(22, 29, 21, 0.08); color: var(--lcd-ink);
-      border: 1px solid rgba(22, 29, 21, 0.45); border-radius: 2px;
-      font-family: "Consolas", "Courier New", monospace;
-      font-size: 10.5px; font-weight: 700;
-      padding: 1px 3px; outline: none; user-select: text;
-      -moz-appearance: textfield;
-    }
-
-    .lcd-modal input::-webkit-outer-spin-button,
-    .lcd-modal input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-
-    .lcd-modal button {
-      background: var(--lcd-ink); color: var(--lcd-bg);
-      border: 1px solid var(--lcd-ink); border-radius: 2px;
-      font-family: "Consolas", "Courier New", monospace;
-      font-size: 9.5px; font-weight: 700;
-      padding: 1px 5px; cursor: pointer;
-    }
-
-    .lcd-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-
     .top-controls {
       display: grid; grid-template-columns: repeat(6, 1fr);
       grid-template-rows: auto auto; gap: 6px 6px;
@@ -484,7 +437,7 @@
 
           <div class="lcd-main">
             <div class="lcd-expr" id="lcdExpr"></div>
-            <div class="lcd-result" id="lcdResult"><span class="res-inner">0</span></div>
+            <div class="lcd-result" id="lcdResult" role="status" aria-live="polite"><span class="res-inner">0</span></div>
           </div>
 
           <div class="lcd-menu" id="lcdMenu">
@@ -493,7 +446,6 @@
           </div>
 
           <div class="lcd-editor" id="lcdEditor"></div>
-          <div class="lcd-modal" id="lcdModal"></div>
         </div>
       </div>
 
@@ -510,10 +462,10 @@
         <div class="dpad-slot">
           <div class="dpad">
             <span class="dpad-center">REPLAY</span>
-            <button class="dpad-btn dpad-up" data-key="UP" title="Up / Previous">▲</button>
-            <button class="dpad-btn dpad-down" data-key="DOWN" title="Down / Next">▼</button>
-            <button class="dpad-btn dpad-left" data-key="LEFT" title="Cursor Left">◀</button>
-            <button class="dpad-btn dpad-right" data-key="RIGHT" title="Cursor Right">▶</button>
+            <button class="dpad-btn dpad-up" data-key="UP" title="Up / Previous" aria-label="Up / previous">▲</button>
+            <button class="dpad-btn dpad-down" data-key="DOWN" title="Down / Next" aria-label="Down / next">▼</button>
+            <button class="dpad-btn dpad-left" data-key="LEFT" title="Cursor Left" aria-label="Cursor left">◀</button>
+            <button class="dpad-btn dpad-right" data-key="RIGHT" title="Cursor Right" aria-label="Cursor right">▶</button>
           </div>
         </div>
 
@@ -772,7 +724,6 @@
         menu: null,
         menuPage: 0,
         editor: null,
-        modal: null,
         displayOverride: null,
         error: null,
       };
@@ -860,7 +811,11 @@
       ============================================================ */
       class Cpx {
         constructor(re, im = 0) { this.re = re === 0 ? 0 : re; this.im = im === 0 ? 0 : im; }
-        static from(v) { return v instanceof Cpx ? v : new Cpx(v, 0); }
+        static from(v) {
+          if (v instanceof Cpx) return v;
+          if (typeof v !== "number") throw new Error("Dimension ERROR");
+          return new Cpx(v, 0);
+        }
         add(b) { b = Cpx.from(b); return new Cpx(this.re + b.re, this.im + b.im); }
         sub(b) { b = Cpx.from(b); return new Cpx(this.re - b.re, this.im - b.im); }
         mul(b) { b = Cpx.from(b); return new Cpx(this.re * b.re - this.im * b.im, this.re * b.im + this.im * b.re); }
@@ -923,7 +878,8 @@
         const n = A.length;
         if (n !== A[0].length) throw new Error("Dimension ERROR");
         const d = matDet(A);
-        if (Math.abs(d) < 1e-12) throw new Error("Math ERROR");
+        const scale = Math.max(...A.flat().map(Math.abs));      // relative, so tiny-but-regular matrices invert
+        if (!scale || Math.abs(d) < 1e-12 * scale ** n) throw new Error("Math ERROR");
         if (n === 1) return [[1 / d]];
         if (n === 2) return [[A[1][1]/d, -A[0][1]/d], [-A[1][0]/d, A[0][0]/d]];
         if (n === 3) {
@@ -977,12 +933,36 @@
         const out = {
           n, sumX, sumX2, sumX3, sumX4, meanX, sigX, sX,
           sumY, sumY2, sumXY, sumX2Y, meanY, sigY, sY, minX, maxX, minY, maxY,
-          regA: NaN, regB: NaN, regC: NaN, regR: NaN,
-          predY: () => { throw new Error("Math ERROR"); },
-          predX: () => { throw new Error("Math ERROR"); },
         };
+
+        // The regression is evaluated on first use only: data that cannot be fitted
+        // (one point, equal x values, too few points for a quadratic, non-positive
+        // values for the log/exponential types) must still allow n, ∑x, x̄, σx, … .
+        let reg = null;
+        const ensureReg = () => (reg || (reg = computeRegression(out, xs, ys)));
+        for (const key of ["regA", "regB", "regC", "regR"]) {
+          Object.defineProperty(out, key, { enumerable: true, get: () => ensureReg()[key] });
+        }
+        out.predY = x => {
+          const r = ensureReg();
+          if (typeof r.predY !== "function") throw new Error("Math ERROR");
+          return r.predY(x);
+        };
+        out.predX = y => {
+          const r = ensureReg();
+          if (typeof r.predX !== "function") throw new Error("Math ERROR");
+          return r.predX(y);
+        };
+        return out;
+      }
+
+      function computeRegression(base, xs, ys) {
         const type = state.statType;
-        if (type === "1-VAR") return out;
+        if (type === "1-VAR") throw new Error("Math ERROR");
+        const n = base.n, sumX = base.sumX, sumX2 = base.sumX2, sumX3 = base.sumX3, sumX4 = base.sumX4;
+        const sumY = base.sumY, sumXY = base.sumXY, sumX2Y = base.sumX2Y;
+        const sum = a => a.reduce((p, q) => p + q, 0);
+        const reg = { regA: NaN, regB: NaN, regC: NaN, regR: NaN, predY: null, predX: null };
 
         // least-squares line  Y = a + b X  on transformed data
         const line = (X, Y) => {
@@ -1001,52 +981,53 @@
           const M = [[n, sumX, sumX2], [sumX, sumX2, sumX3], [sumX2, sumX3, sumX4]];
           const R = [sumY, sumXY, sumX2Y];
           const D = det3(M);
-          if (Math.abs(D) < 1e-12) throw new Error("Math ERROR");
+          const scale = Math.max(1, ...[n, sumX, sumX2, sumX3, sumX4, sumY, sumXY, sumX2Y].map(Math.abs));
+          if (Math.abs(D) < 1e-12 * scale ** 3) throw new Error("Math ERROR");
           const col = k => M.map((row, i) => row.map((v, j) => (j === k ? R[i] : v)));
-          out.regA = det3(col(0)) / D; out.regB = det3(col(1)) / D; out.regC = det3(col(2)) / D;
-          out.predY = x => out.regA + out.regB * x + out.regC * x * x;
-          out.predX = y => {
-            const d = out.regB ** 2 - 4 * out.regC * (out.regA - y);
-            if (d < 0 || !out.regC) throw new Error("Math ERROR");
-            return [(-out.regB + Math.sqrt(d)) / (2 * out.regC), (-out.regB - Math.sqrt(d)) / (2 * out.regC)];
+          reg.regA = det3(col(0)) / D; reg.regB = det3(col(1)) / D; reg.regC = det3(col(2)) / D;
+          reg.predY = x => reg.regA + reg.regB * x + reg.regC * x * x;
+          reg.predX = y => {
+            const d = reg.regB ** 2 - 4 * reg.regC * (reg.regA - y);
+            if (d < 0 || !reg.regC) throw new Error("Math ERROR");
+            return [(-reg.regB + Math.sqrt(d)) / (2 * reg.regC), (-reg.regB - Math.sqrt(d)) / (2 * reg.regC)];
           };
-          return out;
+          return reg;
         }
 
         let f;
         if (type === "A+BX") {
           f = line(xs, ys);
-          out.regA = f.a; out.regB = f.b; out.regR = f.r;
-          out.predY = x => out.regA + out.regB * x;
-          out.predX = y => (y - out.regA) / out.regB;
+          reg.regA = f.a; reg.regB = f.b; reg.regR = f.r;
+          reg.predY = x => reg.regA + reg.regB * x;
+          reg.predX = y => (y - reg.regA) / reg.regB;
         } else if (type === "ln X") {
           f = line(needPos(xs.slice()).map(Math.log), ys);
-          out.regA = f.a; out.regB = f.b; out.regR = f.r;
-          out.predY = x => { if (x <= 0) throw new Error("Math ERROR"); return out.regA + out.regB * Math.log(x); };
-          out.predX = y => Math.exp((y - out.regA) / out.regB);
+          reg.regA = f.a; reg.regB = f.b; reg.regR = f.r;
+          reg.predY = x => { if (x <= 0) throw new Error("Math ERROR"); return reg.regA + reg.regB * Math.log(x); };
+          reg.predX = y => Math.exp((y - reg.regA) / reg.regB);
         } else if (type === "e^X") {
           f = line(xs, needPos(ys.slice()).map(Math.log));
-          out.regA = Math.exp(f.a); out.regB = f.b; out.regR = f.r;
-          out.predY = x => out.regA * Math.exp(out.regB * x);
-          out.predX = y => { if (y <= 0) throw new Error("Math ERROR"); return Math.log(y / out.regA) / out.regB; };
+          reg.regA = Math.exp(f.a); reg.regB = f.b; reg.regR = f.r;
+          reg.predY = x => reg.regA * Math.exp(reg.regB * x);
+          reg.predX = y => { if (y <= 0) throw new Error("Math ERROR"); return Math.log(y / reg.regA) / reg.regB; };
         } else if (type === "A·B^X") {
           f = line(xs, needPos(ys.slice()).map(Math.log));
-          out.regA = Math.exp(f.a); out.regB = Math.exp(f.b); out.regR = f.r;
-          out.predY = x => out.regA * Math.pow(out.regB, x);
-          out.predX = y => { if (y <= 0) throw new Error("Math ERROR"); return Math.log(y / out.regA) / Math.log(out.regB); };
+          reg.regA = Math.exp(f.a); reg.regB = Math.exp(f.b); reg.regR = f.r;
+          reg.predY = x => reg.regA * Math.pow(reg.regB, x);
+          reg.predX = y => { if (y <= 0) throw new Error("Math ERROR"); return Math.log(y / reg.regA) / Math.log(reg.regB); };
         } else if (type === "A·X^B") {
           f = line(needPos(xs.slice()).map(Math.log), needPos(ys.slice()).map(Math.log));
-          out.regA = Math.exp(f.a); out.regB = f.b; out.regR = f.r;
-          out.predY = x => { if (x <= 0) throw new Error("Math ERROR"); return out.regA * Math.pow(x, out.regB); };
-          out.predX = y => { if (y <= 0) throw new Error("Math ERROR"); return Math.pow(y / out.regA, 1 / out.regB); };
+          reg.regA = Math.exp(f.a); reg.regB = f.b; reg.regR = f.r;
+          reg.predY = x => { if (x <= 0) throw new Error("Math ERROR"); return reg.regA * Math.pow(x, reg.regB); };
+          reg.predX = y => { if (y <= 0) throw new Error("Math ERROR"); return Math.pow(y / reg.regA, 1 / reg.regB); };
         } else if (type === "1/X") {
           if (xs.some(v => v === 0)) throw new Error("Math ERROR");
           f = line(xs.map(v => 1 / v), ys);
-          out.regA = f.a; out.regB = f.b; out.regR = f.r;
-          out.predY = x => { if (x === 0) throw new Error("Math ERROR"); return out.regA + out.regB / x; };
-          out.predX = y => { if (y === out.regA) throw new Error("Math ERROR"); return out.regB / (y - out.regA); };
+          reg.regA = f.a; reg.regB = f.b; reg.regR = f.r;
+          reg.predY = x => { if (x === 0) throw new Error("Math ERROR"); return reg.regA + reg.regB / x; };
+          reg.predX = y => { if (y === reg.regA) throw new Error("Math ERROR"); return reg.regB / (y - reg.regA); };
         }
-        return out;
+        return reg;
       }
 
       // x̂ / ŷ / x̂1 / x̂2 : estimated values from the current regression
@@ -1169,7 +1150,8 @@
         for (let i = 0; i < mergedTokens.length; i++) {
           const cur = mergedTokens[i];
           if (i > 0 && isValEnd(mergedTokens[i - 1]) && isValStart(cur) &&
-              !(mergedTokens[i - 1].val === "°" && cur.type === "num")) {
+              !((mergedTokens[i - 1].val === "°" || mergedTokens[i - 1].val === "'" ||
+                 mergedTokens[i - 1].val === "\"") && cur.type === "num")) {
             stream.push({ type: "op", val: "*", implicit: true });
           }
           stream.push(cur);
@@ -1258,8 +1240,11 @@
           return left;
         }
 
+        // "-" is the arithmetic minus (binds above ^, as usual: -2^2 = -4);
+        // "neg" is the (-) key, i.e. a negative value, so it binds tighter than powers
+        // and postfix operators: (-)2^2 = (-2)^2 = 4, exactly like the real calculator.
         function parseUnary() {
-          if (peek() && (peek().val === "-" || peek().val === "neg")) {
+          if (peek() && peek().val === "-") {
             next();
             const v = parseUnary();
             if (isPct(v)) return new PctVal(mulVals(-1, v.val));
@@ -1366,6 +1351,13 @@
         function parsePrimary() {
           const t = peek();
           if (!t) throw new Error("Syntax ERROR");
+
+          if (t.val === "neg") {
+            next();
+            const v = parsePrimary();
+            if (isPct(v)) return new PctVal(mulVals(-1, v.val));
+            return mulVals(-1, v);
+          }
 
           if (t.type === "num") {
             next();
@@ -1549,10 +1541,18 @@
           return v;
         }
 
+        // matrix / vector values only mix with the operands listed here; everything else
+        // is a dimension error (a scalar may not be added to a matrix, etc.)
         function addVals(a, b, isAdd) {
           a = unwrapPct(a); b = unwrapPct(b);
-          if (a instanceof MatVal && b instanceof MatVal) return new MatVal(matAdd(a.data, b.data, isAdd ? 1 : -1));
-          if (a instanceof VctVal && b instanceof VctVal) return new VctVal(vctAdd(a.data, b.data, isAdd ? 1 : -1));
+          if (a instanceof MatVal || b instanceof MatVal) {
+            if (a instanceof MatVal && b instanceof MatVal) return new MatVal(matAdd(a.data, b.data, isAdd ? 1 : -1));
+            throw new Error("Dimension ERROR");
+          }
+          if (a instanceof VctVal || b instanceof VctVal) {
+            if (a instanceof VctVal && b instanceof VctVal) return new VctVal(vctAdd(a.data, b.data, isAdd ? 1 : -1));
+            throw new Error("Dimension ERROR");
+          }
           if (a instanceof Cpx || b instanceof Cpx) {
             const ca = Cpx.from(a), cb = Cpx.from(b);
             return isAdd ? ca.add(cb) : ca.sub(cb);
@@ -1562,32 +1562,42 @@
 
         function mulVals(a, b) {
           a = unwrapPct(a); b = unwrapPct(b);
-          if (a instanceof MatVal && b instanceof MatVal) return new MatVal(matMul(a.data, b.data));
-          if (a instanceof MatVal && typeof b === "number") return new MatVal(matScale(a.data, b));
-          if (typeof a === "number" && b instanceof MatVal) return new MatVal(matScale(b.data, a));
-          if (a instanceof VctVal && b instanceof VctVal) return new VctVal(vctCross(a.data, b.data));
-          if (a instanceof VctVal && typeof b === "number") return new VctVal(a.data.map(v => v * b));
-          if (typeof a === "number" && b instanceof VctVal) return new VctVal(b.data.map(v => v * a));
+          if (a instanceof MatVal || b instanceof MatVal) {
+            if (a instanceof MatVal && b instanceof MatVal) return new MatVal(matMul(a.data, b.data));
+            if (a instanceof MatVal && typeof b === "number") return new MatVal(matScale(a.data, b));
+            if (typeof a === "number" && b instanceof MatVal) return new MatVal(matScale(b.data, a));
+            throw new Error("Dimension ERROR");
+          }
+          if (a instanceof VctVal || b instanceof VctVal) {
+            if (a instanceof VctVal && b instanceof VctVal) {
+              if (a.data.length !== b.data.length) throw new Error("Dimension ERROR");
+              return new VctVal(vctCross(a.data, b.data));
+            }
+            if (a instanceof VctVal && typeof b === "number") return new VctVal(a.data.map(v => v * b));
+            if (typeof a === "number" && b instanceof VctVal) return new VctVal(b.data.map(v => v * a));
+            throw new Error("Dimension ERROR");
+          }
           if (a instanceof Cpx || b instanceof Cpx) return Cpx.from(a).mul(b);
           return a * b;
         }
 
         function divVals(a, b) {
           a = unwrapPct(a); b = unwrapPct(b);
-          if (a instanceof MatVal) {
-            if (b instanceof MatVal) return new MatVal(matMul(a.data, matInv(b.data)));
-            if (typeof b === "number") {
+          if (a instanceof MatVal || b instanceof MatVal) {
+            if (a instanceof MatVal && b instanceof MatVal) return new MatVal(matMul(a.data, matInv(b.data)));
+            if (a instanceof MatVal && typeof b === "number") {
               if (b === 0) throw new Error("Math ERROR");
               return new MatVal(matScale(a.data, 1 / b));
             }
-            throw new Error("Syntax ERROR");
+            if (typeof a === "number" && b instanceof MatVal) return new MatVal(matScale(matInv(b.data), a));
+            throw new Error("Dimension ERROR");
           }
-          if (typeof a === "number" && b instanceof MatVal) {
-            return new MatVal(matScale(matInv(b.data), a));
-          }
-          if (a instanceof VctVal && typeof b === "number") {
-            if (b === 0) throw new Error("Math ERROR");
-            return new VctVal(a.data.map(v => v / b));
+          if (a instanceof VctVal || b instanceof VctVal) {
+            if (a instanceof VctVal && typeof b === "number") {
+              if (b === 0) throw new Error("Math ERROR");
+              return new VctVal(a.data.map(v => v / b));
+            }
+            throw new Error("Dimension ERROR");
           }
           if (a instanceof Cpx || b instanceof Cpx) return Cpx.from(a).div(b);
           if (b === 0) throw new Error("Math ERROR");
@@ -1596,12 +1606,19 @@
 
         function powVals(a, b) {
           a = unwrapPct(a); b = unwrapPct(b);
-          if (a instanceof MatVal && b === -1) return new MatVal(matInv(a.data));
-          if (a instanceof MatVal && Number.isInteger(b) && b > 0) {
-            let res = a.data;
-            for (let i = 1; i < b; i++) res = matMul(res, a.data);
-            return new MatVal(res);
+          if (a instanceof MatVal || b instanceof MatVal) {
+            if (a instanceof MatVal && b === -1) return new MatVal(matInv(a.data));
+            if (a instanceof MatVal && b === 0) {
+              return new MatVal(a.data.map((row, i) => row.map((_, j) => (i === j ? 1 : 0))));   // MatA^0 = identity
+            }
+            if (a instanceof MatVal && Number.isInteger(b) && b > 0) {
+              let res = a.data;
+              for (let i = 1; i < b; i++) res = matMul(res, a.data);
+              return new MatVal(res);
+            }
+            throw new Error("Dimension ERROR");
           }
+          if (a instanceof VctVal || b instanceof VctVal) throw new Error("Dimension ERROR");
           if (a instanceof Cpx || b instanceof Cpx) return Cpx.from(a).pow(b);
           if (a === 0 && b === 0) throw new Error("Math ERROR");
           if (a < 0 && !Number.isInteger(b)) {
@@ -1703,13 +1720,16 @@
             return iv;
           }
           const f = x => {
-            if (typeof x !== "number") return x;
-            if (!isFinite(x) || Math.abs(x) >= 1e100) throw new Error("Math ERROR");
+            if (typeof x !== "number" || !isFinite(x) || Math.abs(x) >= 1e100) throw new Error("Math ERROR");
             return Math.abs(x) < 1e-99 ? 0 : x;
           };
           if (typeof v === "number") return f(v);
           if (v instanceof Cpx) return new Cpx(f(v.re), f(v.im));
-          return v;
+          // matrix / vector entries are range-checked too, so a NaN produced by an
+          // unsupported operation can never reach the display
+          if (v instanceof MatVal) return new MatVal(v.data.map(row => row.map(f)));
+          if (v instanceof VctVal) return new VctVal(v.data.map(f));
+          throw new Error("Syntax ERROR");
         }
 
         function cleanTrig(v) { return Math.abs(v) < 1e-14 ? 0 : v; }
@@ -1723,6 +1743,41 @@
          4. FORMATTING & NATURAL DISPLAY RENDERING
       ============================================================ */
       function toCasioExp(str) { return str.replace("e+", "×10^").replace("e", "×10^"); }
+
+      // half-up rounding of a plain decimal string (kept digits d, one rounded digit)
+      function roundDecStr(numStr, digits) {
+        const parts = String(numStr).split(".");
+        const ip = parts[0];
+        const fp = parts[1] || "";
+        const keep = fp.slice(0, digits).padEnd(digits, "0");
+        const nextDigit = fp.length > digits ? fp[digits] : "0";
+        const all = (ip + keep).split("");
+        if (nextDigit >= "5") {
+          let i = all.length - 1, carry = 1;
+          while (i >= 0 && carry) {
+            const d = all[i].charCodeAt(0) - 48 + carry;
+            all[i] = String(d % 10);
+            carry = d >= 10 ? 1 : 0;
+            i--;
+          }
+          if (carry) all.unshift("1");
+        }
+        const cut = all.length - digits;
+        const intPart = all.slice(0, cut).join("").replace(/^0+(?=\d)/, "") || "0";
+        const fracPart = digits ? all.slice(cut).join("") : "";
+        return digits ? `${intPart}.${fracPart}` : intPart;
+      }
+
+      // Fix: round the shortest decimal form of the value (1.005 -> 1.01, like the real
+      // unit) instead of letting binary toFixed() truncate to 1.00
+      function fixedString(v, digits) {
+        const neg = v < 0;
+        let plain = Math.abs(v).toString();
+        if (/e/i.test(plain)) plain = Math.abs(v).toFixed(20);
+        if (/e/i.test(plain)) return (neg ? "-" : "") + plain;   // too large for a plain decimal
+        const body = roundDecStr(plain, digits);
+        return (neg && parseFloat(body) !== 0) ? "-" + body : body;   // never show "-0.00"
+      }
 
       function formatReal(v) {
         if (typeof v === "string") return v;
@@ -1761,8 +1816,11 @@
         }
 
         if (state.fmt === "FIX") {
-          const fs = v.toFixed(state.fmtDigits);
-          return /^-0(\.0+)?$/.test(fs) ? fs.slice(1) : fs;   // never show "-0.00"
+          if (Math.abs(v) >= 1e10) return toCasioExp(v.toExponential(state.fmtDigits));   // 11+ integer digits
+          const fs = fixedString(v, state.fmtDigits);
+          // the LCD holds 10 significant digits; longer values fall back to scientific form
+          const sig = fs.replace(/[-.]/g, "").replace(/^0+/, "").length;
+          return sig > 10 ? toCasioExp(v.toExponential(state.fmtDigits)) : fs;
         }
         if (state.fmt === "SCI") return toCasioExp(v.toExponential(Math.max(0, state.fmtDigits - 1)));
 
@@ -1778,6 +1836,23 @@
         return String(rounded);
       }
 
+      // short plain-text form of a value (LCD cells, table rows)
+      function plainValue(v) {
+        if (typeof v === "string") return v;
+        if (v instanceof Cpx) {
+          const tol = 1e-13 * Math.max(1, v.abs());
+          const imAbs = Math.abs(v.im);
+          if (imAbs < tol) return formatReal(v.re);
+          const imStr = Math.abs(imAbs - 1) < 1e-12 ? "" : formatReal(imAbs);
+          if (state.cmplxFmt === "r<t") return `${formatReal(v.abs())}∠${formatReal(fromRad(v.arg()))}`;
+          if (Math.abs(v.re) < tol) return `${v.im < 0 ? "−" : ""}${imStr}i`;
+          return `${formatReal(v.re)}${v.im < 0 ? "−" : "+"}${imStr}i`;
+        }
+        if (v instanceof MatVal) return v.data.map(r => `[${r.map(formatReal).join("  ")}]`).join(" ");
+        if (v instanceof VctVal) return `[${v.data.map(formatReal).join("  ")}]`;
+        return formatReal(v);
+      }
+
       function formatResultHTML(val) {
         if (typeof val === "string") return escapeHtml(val);
         if (val instanceof MatVal) {
@@ -1787,20 +1862,7 @@
         if (val instanceof VctVal) {
           return `<span style="font-size:14px">[${escapeHtml(val.data.map(formatReal).join("  "))}]</span>`;
         }
-        if (val instanceof Cpx) {
-          if (state.cmplxFmt === "r<t") {
-            const r = formatReal(val.abs());
-            const t = formatReal(fromRad(val.arg()));
-            return `${r}∠${t}`;
-          }
-          const tol = 1e-13 * Math.max(1, val.abs());
-          const reStr = formatReal(val.re);
-          const imAbs = Math.abs(val.im);
-          if (imAbs < tol) return reStr;
-          const imStr = Math.abs(imAbs - 1) < 1e-12 ? "" : formatReal(imAbs);
-          if (Math.abs(val.re) < tol) return `${val.im < 0 ? "-" : ""}${imStr}i`;
-          return `${reStr}${val.im < 0 ? "−" : "+"}${imStr}i`;
-        }
+        if (val instanceof Cpx) return escapeHtml(plainValue(val));
 
         if (!state.showDecimal && state.io === "MthIO" && state.mode === "COMP" && state.fmt === "NORM" && state.engShift === null && !state.showDms) {
           const frac = toFraction(val);
@@ -1828,8 +1890,10 @@
         if (typeof v !== "number" || !isFinite(v)) return "0";
         const t = String(v);
         if (!/e/i.test(t)) return t;
-        if (Math.abs(v) >= 1) return BigInt(v).toString();
-        return v.toFixed(20).replace(/0+$/, "").replace(/\.$/, "") || "0";
+        if (Math.abs(v) >= 1) return Number.isInteger(v) ? BigInt(v).toString() : t;
+        // keep tiny values (1e-30) instead of rounding them away to "0"
+        const plain = v.toFixed(20).replace(/0+$/, "").replace(/\.$/, "");
+        return (plain && parseFloat(plain) !== 0) ? plain : t;
       }
 
       function escapeHtml(s) {
@@ -2158,6 +2222,8 @@
         for (let i = 0; i < state.tokens.length; i++) {
           const t = state.tokens[i];
           if (t.preset) {
+            // values that are not plain digits (e.g. a 1e-30 preset) stay one token
+            if (!/^-?\d+(\.\d+)?$/.test(String(t.val))) { delete t.preset; continue; }
             const chars = String(t.val).split("");
             const replacement = chars.map(ch =>
               ch === "-" ? { type: "op", val: "neg", label: "(-)" } : { type: "num", val: ch, label: ch }
@@ -2308,14 +2374,6 @@
         if (prev.preset) {
           state.tokens.splice(state.cursor - 1, 1);
           state.cursor--;
-        } else if (prev.type === "num" && prev.val.length > 1) {
-          prev.val = prev.val.slice(0, -1);
-          prev.label = prev.val;
-          // Drop residual sign/decimal tokens so parser never sees NaN
-          if (prev.val === "-" || prev.val === "." || prev.val === "-." || prev.val === "+") {
-            state.tokens.splice(state.cursor - 1, 1);
-            state.cursor--;
-          }
         } else {
           const removed = state.tokens[state.cursor - 1];
           state.tokens.splice(state.cursor - 1, 1);
@@ -2400,11 +2458,11 @@
           slice.forEach((r, idx) => {
             const absIdx = ed.scrollRow + idx;
             const cls = absIdx === ed.row ? "cell-active" : "";
-            html += `<tr><td class="row-hdr">${absIdx + 1}</td><td class="${cls}">${escapeHtml(formatReal(r.x))}</td><td>${escapeHtml(typeof r.fx === "string" ? r.fx : formatReal(r.fx))}</td></tr>`;
+            html += `<tr><td class="row-hdr">${absIdx + 1}</td><td class="${cls}">${escapeHtml(formatReal(r.x))}</td><td>${escapeHtml(plainValue(r.fx))}</td></tr>`;
           });
           html += `</table>`;
           const cur = rows[ed.row] || { x: 0, fx: 0 };
-          html += `<div class="casio-editor-bar"><span class="casio-editor-hint">▲▼ Scroll · AC Back</span><span>${escapeHtml(typeof cur.fx === "string" ? cur.fx : formatReal(cur.fx))}</span></div>`;
+          html += `<div class="casio-editor-bar"><span class="casio-editor-hint">▲▼ Scroll · AC Back</span><span>${escapeHtml(plainValue(cur.fx))}</span></div>`;
           el.innerHTML = html;
           el.classList.add("active");
           return;
@@ -2530,6 +2588,7 @@
           } else {
             ed.col = 0;
             if (ed.row < (ed.kind === "STAT" ? ed.getRows().length : maxRow)) ed.row++;
+            else if (ed.kind !== "STAT") ed.row = 0;      // wrap to the first cell
           }
           renderEditor();
           return;
@@ -2695,6 +2754,8 @@
       function startTableMode() {
         state.mode = "TABLE";
         state.tableStep = "FUNC";
+        state.error = null;
+        state.displayOverride = null;
         state.tokens = state.tableParams.fnTokens.length
           ? JSON.parse(JSON.stringify(state.tableParams.fnTokens))
           : [{ type: "var", val: "X", label: "X" }, { type: "op", val: "²", label: "²" }];
@@ -2747,7 +2808,7 @@
             if (typeof v !== "number" || !isFinite(v)) throw new Error("Math ERROR");
             const step = v;
             const { fnTokens, start, end } = state.tableParams;
-            if (step <= 0 || end < start || (end - start) / step > 30) {
+            if (step <= 0 || end < start || (end - start) / step > 44) {   // 45 rows maximum
               state.error = "Range ERROR";
               state.justEvaluated = true;
               state.tableStep = "FUNC";
@@ -2776,26 +2837,6 @@
           state.error = err.message || "Syntax ERROR";
           state.justEvaluated = true;
           state.displayOverride = null;
-          renderAll();
-        }
-      }
-
-      /* EQN Modals */
-      function openModal(html, setupFn) {
-        const el = document.getElementById("lcdModal");
-        el.innerHTML = html;
-        el.classList.add("active");
-        state.modal = true;
-        if (setupFn) setupFn(el);
-      }
-
-      function closeModal() {
-        state.modal = null;
-        const el = document.getElementById("lcdModal");
-        el.classList.remove("active");
-        el.innerHTML = "";
-        if (state.mode === "EQN") {
-          state.mode = "COMP";
           renderAll();
         }
       }
@@ -2829,8 +2870,8 @@
       function eqnCpx(re, im) {
         const r = eqnNum(re), i = eqnNum(Math.abs(im));
         const iStr = (i === "1" ? "" : i) + "i";
-        if (Math.abs(re) < 1e-12) return (im < 0 ? "-" : "") + iStr;
-        return `${r}${im < 0 ? "-" : "+"}${iStr}`;
+        if (Math.abs(re) < 1e-12) return (im < 0 ? "−" : "") + iStr;
+        return `${r}${im < 0 ? "−" : "+"}${iStr}`;
       }
 
       function eqnSolve(kind, d) {
@@ -2861,7 +2902,7 @@
           const [a, b, c] = d[0];
           if (!a) throw new Error("Math ERROR");
           const disc = b * b - 4 * a * c;
-          if (Math.abs(disc) < 1e-12 * Math.max(1, b * b)) return [`X = ${eqnNum(-b / (2 * a))}`];
+          if (Math.abs(disc) < 1e-12 * Math.max(1, b * b, Math.abs(4 * a * c))) return [`X = ${eqnNum(-b / (2 * a))}`];
           if (disc > 0) {
             const q = Math.sqrt(disc);
             return [`X1 = ${eqnNum((-b + q) / (2 * a))}`, `X2 = ${eqnNum((-b - q) / (2 * a))}`];
@@ -2875,15 +2916,16 @@
         const p = (3 * a * c - b * b) / (3 * a * a);
         const q = (2 * b * b * b - 9 * a * b * c + 27 * a * a * dd) / (27 * a * a * a);
         const disc = (q * q) / 4 + (p * p * p) / 27;
+        const discScale = Math.max(1e-30, Math.abs((q * q) / 4) + Math.abs((p * p * p) / 27));
         const shift = -b / (3 * a);
-        if (disc > 1e-12) {
+        if (disc > 1e-12 * discScale) {
           const sq = Math.sqrt(disc);
           const u = Math.cbrt(-q / 2 + sq), v = Math.cbrt(-q / 2 - sq);
           const re = -(u + v) / 2 + shift, im = Math.abs((Math.sqrt(3) / 2) * (u - v));
           return [`X1 = ${eqnNum(u + v + shift)}`, `X2 = ${eqnCpx(re, im)}`, `X3 = ${eqnCpx(re, -im)}`];
         }
         let roots;
-        if (Math.abs(disc) <= 1e-12) {
+        if (Math.abs(disc) <= 1e-12 * discScale) {
           const u = Math.cbrt(-q / 2);
           roots = [2 * u + shift, -u + shift, -u + shift];
         } else {
@@ -3004,6 +3046,8 @@
           renderAll();
           return;
         }
+        state.error = null;
+        state.displayOverride = null;
         const varNames = [];
         for (const t of state.tokens) {
           if (t.type === "var" && t.val !== "Ans" && t.val !== "Ran#" && !varNames.includes(t.val)) {
@@ -3157,10 +3201,12 @@
 
           if (Math.abs(solvedX) < 1e-12) solvedX = 0;
           state.vars.X = solvedX;
+          state.decFlags.X = true;                  // a solved root is an approximation
           state.lastResult = solvedX;
+          state.lastDecimal = true;
           state.justEvaluated = true;
           state.displayOverride = `X = ${formatReal(solvedX)}`;
-          state.history.push({ tokens: JSON.parse(JSON.stringify(state.tokens)), result: solvedX, displayOverride: state.displayOverride });
+          state.history.push({ tokens: JSON.parse(JSON.stringify(state.tokens)), result: solvedX, displayOverride: state.displayOverride, dec: true });
           if (state.history.length > 30) state.history.shift();
           state.historyIdx = state.history.length - 1;
           renderAll();
@@ -3237,20 +3283,13 @@
           _polDisplay = null;
           closeMenu();
           closeEditor();
-          closeModal();
           if (state.mode === "EQN") state.mode = "COMP";
           renderAll();
           return;
         }
         if (!state.on) return;
 
-        // 2. Modal blocks everything except AC
-        if (state.modal) {
-          if (key === "AC") { closeModal(); return; }
-          return;
-        }
-
-        // 3. SHIFT toggle
+        // 2. SHIFT toggle
         if (key === "SHIFT") {
           state.shift = !state.shift;
           state.alpha = false;
@@ -3272,7 +3311,14 @@
           state.hyp = false;
           state.sto = false;
           state.rcl = false;
-          state.calcPrompt = null;
+          if (state.calcPrompt) {          // put the interrupted CALC expression back
+            state.tokens = state.calcPrompt.exprTokens;
+            state.cursor = state.tokens.length;
+            state.justEvaluated = false;
+            state.error = null;
+            state.displayOverride = null;
+            state.calcPrompt = null;
+          }
           closeMenu();
           closeEditor();
           updateIndicators();
@@ -3313,7 +3359,7 @@
           if (key === "AC") {
             closeMenu();
             // EQN is only a launcher: backing out must not leave the mode stuck on EQN
-            if (state.mode === "EQN" && !state.modal) { state.mode = "COMP"; renderAll(); }
+            if (state.mode === "EQN") { state.mode = "COMP"; renderAll(); }
             return;
           }
           if (key === "DEL" && state.menu.twoDigit && state.menu.codeBuf) {
@@ -3511,7 +3557,7 @@
           if (state.shift) {
             state.shift = false;
             if (state.justEvaluated && !state.error) {
-              state.engShift = state.engShift === null ? -1 : state.engShift - 1;
+              state.engShift = state.engShift === null ? -1 : (state.engShift <= -3 ? 0 : state.engShift - 1);
               renderAll();
             } else {
               updateIndicators();
@@ -3622,7 +3668,7 @@
                   state.mode = "COMP"; state.statType = "1-VAR"; state.statRows = [[0, 0]];
                   state.matrices = { MatA: [[1,0],[0,1]], MatB: [[1,0],[0,1]], MatC: [[1,0],[0,1]], MatAns: [[0,0],[0,0]] };
                   state.vectors = { VctA: [1,0,0], VctB: [0,1,0], VctC: [0,0,1], VctAns: [0,0,0] };
-                  state.history = []; state.historyIdx = -1;
+                  state.history = []; state.historyIdx = 0;
                   state.tokens = []; state.cursor = 0; state.justEvaluated = false; state.displayOverride = null; state.error = null;
                   renderAll();
                 } },
@@ -3649,10 +3695,15 @@
           "SHIFT+LN":  () => insertTemplate("e^("),
           "SHIFT+NEG": () => insertToken({ type: "op", val: "∠", label: "∠" }),
           "SHIFT+DMS": () => {
-            if (state.justEvaluated && !state.error) {
-              state.displayOverride = primeFactorize(state.lastResult);
-              renderAll();
+            if (!state.justEvaluated || state.error) return;
+            const val = state.lastResult;
+            if (typeof val !== "number" || !isFinite(val)) {          // complex / matrix / vector
+              state.error = "Math ERROR";
+              state.displayOverride = null;
+            } else {
+              state.displayOverride = primeFactorize(val);
             }
+            renderAll();
           },
           "SHIFT+HYP": () => insertTemplate("Abs("),
           "SHIFT+SIN": () => insertToken({ type: "fn", val: "sin⁻¹(", label: "sin⁻¹(" }),
@@ -3754,17 +3805,7 @@
       });
 
       document.addEventListener("keydown", e => {
-        if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") {
-          if (state.modal) {
-            if (e.key === "Escape") { e.preventDefault(); closeModal(); }
-            else if (e.key === "Enter") {
-              e.preventDefault();
-              const solveBtn = document.querySelector("#lcdModal button");
-              if (solveBtn) solveBtn.click();
-            }
-          }
-          return;
-        }
+        if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
         if (e.ctrlKey || e.metaKey || e.altKey) return;   // keep browser shortcuts working
         const k = e.key;
         let mapped = null;
