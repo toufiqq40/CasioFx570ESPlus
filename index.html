@@ -692,12 +692,10 @@
         tokens: [],
         cursor: 0,
         lastResult: 0,
-        showDecimal: false,
+        showDecimal: true,          // results print as decimals; S<=>D shows the exact fraction
         showDms: false,
         overwrite: false,
         normType: 1,
-        lastDecimal: false,
-        decFlags: {},
         eqnData: {},
         engShift: null,
         justEvaluated: false,
@@ -1864,7 +1862,7 @@
         }
         if (val instanceof Cpx) return escapeHtml(plainValue(val));
 
-        if (!state.showDecimal && state.io === "MthIO" && state.mode === "COMP" && state.fmt === "NORM" && state.engShift === null && !state.showDms) {
+        if (!state.showDecimal && state.mode === "COMP" && state.fmt === "NORM" && state.engShift === null && !state.showDms) {
           const frac = toFraction(val);
           if (frac) {
             const sign = frac.sign < 0 ? "−" : "";
@@ -2980,19 +2978,9 @@
         return depth === 0 && firstClosedAt === tokens.length - 1;
       }
 
-      // MathIO shows a fraction only when no decimal number took part in the calculation
-      // (0.5+0.25 -> 0.75, but 1/2+1/4 -> 3/4).  S<=>D switches the form.
-      function exprIsDecimal(tokens) {
-        return tokens.some(t =>
-          (t.type === "num" && String(t.val).includes(".")) ||
-          t.val === "conv" || t.val === "Ran#" ||
-          (t.type === "const" && typeof t.numVal === "number" && !Number.isInteger(t.numVal)) ||
-          t.type === "stat" ||
-          (t.type === "var" && t.val === "Ans" && state.decFlags.Ans) ||
-          (t.type === "var" && t.val !== "Ans" && state.decFlags[t.val]));
-      }
-
-      function evaluateCurrent(forceApprox = false) {
+      // Results print as decimals, like the unit in LineIO: 1/3 shows 0.3333333333 and
+      // S<=>D switches any result to its exact fraction form (1/3) and back.
+      function evaluateCurrent() {
         if (state.calcPrompt) {
           handleCalcPromptEquals();
           return true;
@@ -3007,11 +2995,8 @@
           const val = evalTokens(state.tokens);
           if (val instanceof MatVal) state.matrices.MatAns = val.data.map(r => r.slice());
           if (val instanceof VctVal) state.vectors.VctAns = val.data.slice();
-          const dec = exprIsDecimal(state.tokens);
           state.lastResult = val;
-          state.lastDecimal = dec;
-          state.decFlags.Ans = dec;
-          state.showDecimal = forceApprox || dec;
+          state.showDecimal = true;
           state.showDms = false;
           state.engShift = null;
           state.justEvaluated = true;
@@ -3020,7 +3005,7 @@
           if (_polDisplay && isSimplePolRec(state.tokens)) {
             state.displayOverride = _polDisplay;
           }
-          state.history.push({ tokens: JSON.parse(JSON.stringify(state.tokens)), result: val, displayOverride: state.displayOverride, dec: state.lastDecimal });
+          state.history.push({ tokens: JSON.parse(JSON.stringify(state.tokens)), result: val, displayOverride: state.displayOverride, dec: state.showDecimal });
           if (state.history.length > 30) state.history.shift();
           state.historyIdx = state.history.length - 1;
           renderAll();
@@ -3079,7 +3064,6 @@
           const val = evalTokens(state.tokens);
           const vName = cp.varList[cp.idx];
           state.vars[vName] = val;
-          state.decFlags[vName] = exprIsDecimal(state.tokens);
           cp.idx++;
           if (cp.idx < cp.varList.length) {
             const nextVar = cp.varList[cp.idx];
@@ -3201,9 +3185,7 @@
 
           if (Math.abs(solvedX) < 1e-12) solvedX = 0;
           state.vars.X = solvedX;
-          state.decFlags.X = true;                  // a solved root is an approximation
           state.lastResult = solvedX;
-          state.lastDecimal = true;
           state.justEvaluated = true;
           state.displayOverride = `X = ${formatReal(solvedX)}`;
           state.history.push({ tokens: JSON.parse(JSON.stringify(state.tokens)), result: solvedX, displayOverride: state.displayOverride, dec: true });
@@ -3272,7 +3254,7 @@
           state.tokens = [];
           state.cursor = 0;
           state.justEvaluated = false;
-          state.showDecimal = false;
+          state.showDecimal = true;
           state.showDms = false;
           state.engShift = null;
           state.displayOverride = null;
@@ -3486,8 +3468,7 @@
             state.tokens = JSON.parse(JSON.stringify(item.tokens));
             state.cursor = state.tokens.length;
             state.lastResult = item.result;
-            state.lastDecimal = !!item.dec;
-            state.showDecimal = state.lastDecimal;
+            state.showDecimal = !!item.dec;
             state.displayOverride = item.displayOverride || null;
             state.justEvaluated = true;
             renderAll();
@@ -3503,8 +3484,7 @@
             state.tokens = JSON.parse(JSON.stringify(item.tokens));
             state.cursor = state.tokens.length;
             state.lastResult = item.result;
-            state.lastDecimal = !!item.dec;
-            state.showDecimal = state.lastDecimal;
+            state.showDecimal = !!item.dec;
             state.displayOverride = item.displayOverride || null;
             state.justEvaluated = true;
             renderAll();
@@ -3520,12 +3500,10 @@
           if (varMap[key]) {
             if (state.justEvaluated && !state.error) {
               state.vars[varMap[key]] = state.lastResult;
-              state.decFlags[varMap[key]] = state.lastDecimal;
               renderAll();
             } else if (state.tokens.length) {
               if (evaluateCurrent()) {
                 state.vars[varMap[key]] = state.lastResult;
-                state.decFlags[varMap[key]] = state.lastDecimal;
                 renderAll();
               }
             } else {
@@ -3549,6 +3527,8 @@
         if (key === "SD" && !state.shift && !state.alpha) {
           if (state.justEvaluated && !state.error) {
             state.showDecimal = !state.showDecimal;
+            const last = state.history.length - 1;
+            if (last >= 0 && state.historyIdx === last) state.history[last].dec = state.showDecimal;
             renderAll();
           }
           return;
@@ -3624,9 +3604,6 @@
             }
             if (typeof val !== "number" || !isFinite(val)) throw new Error("Math ERROR");
             state.vars.M = isSub ? state.vars.M - val : state.vars.M + val;
-            const mdec = (state.justEvaluated && !state.error) ? state.lastDecimal : exprIsDecimal(state.tokens);
-            state.decFlags.M = !!state.decFlags.M || mdec;
-            state.lastDecimal = mdec;
             state.lastResult = val;
             state.justEvaluated = true;
             state.error = null;
@@ -3658,7 +3635,7 @@
             };
             const clearMemory = () => {
               state.vars = { A:0,B:0,C:0,D:0,E:0,F:0,X:0,Y:0,M:0 };
-              state.lastResult = 0; state.lastDecimal = false; state.decFlags = {};
+              state.lastResult = 0; state.showDecimal = true;
             };
             openMenu("CLR", [
               { label: "Setup", action: () => { clearSetup(); renderAll(); } },
@@ -3724,7 +3701,7 @@
             { label: "ʳ", action: () => insertToken({ type: "op", val: "ʳ", label: "ʳ" }) },
             { label: "ᵍ", action: () => insertToken({ type: "op", val: "ᵍ", label: "ᵍ" }) },
           ]),
-          "SHIFT+EQ": () => evaluateCurrent(true),
+          "SHIFT+EQ": () => evaluateCurrent(),
 
           // ALPHA keys
           "ALPHA+CALC":  () => insertToken({ type: "op", val: "=", label: "=" }),
