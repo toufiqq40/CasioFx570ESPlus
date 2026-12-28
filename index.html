@@ -17,10 +17,8 @@
       --body-bg: #1e2126;
       --body-top: #2b2f36;
       --body-bottom: #17191d;
-      --bezel-border: #3b4049;
       --lcd-bg: #c6d3bd;
       --lcd-ink: #161d15;
-      --lcd-dim: rgba(22, 29, 21, 0.25);
       --gold: #e6ad3c;
       --alpha: #e05d72;
       --purple: #9b7ede;
@@ -716,7 +714,7 @@
           VctC: [0, 0, 1],
           VctAns: [0, 0, 0],
         },
-        tableParams: { fnTokens: [], start: 1, end: 5, step: 1, rows: [] },
+        tableParams: { fnTokens: [], start: 1, end: 5, step: 1 },
         tableStep: null,
         calcPrompt: null,
         menu: null,
@@ -2825,7 +2823,6 @@
                 rows.push({ x, fx: "ERROR" });
               }
             }
-            state.tableParams.rows = rows;
             state.tableStep = "VIEW";
             state.editor = { kind: "TABLE_VIEW", rows, row: 0, scrollRow: 0 };
             renderEditor();
@@ -3802,7 +3799,15 @@
         else if (k === "ArrowRight") mapped = "RIGHT";
         else if (k === "ArrowUp") mapped = "UP";
         else if (k === "ArrowDown") mapped = "DOWN";
-        if (mapped) { e.preventDefault(); handleKey(mapped); }
+        if (mapped) {
+          e.preventDefault();
+          const btn = document.querySelector(`[data-key="${mapped}"]`);
+          if (btn) {
+            btn.classList.add("pressed");
+            setTimeout(() => btn.classList.remove("pressed"), 110);
+          }
+          handleKey(mapped);
+        }
       });
 
       renderAll();

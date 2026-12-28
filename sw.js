@@ -1,6 +1,6 @@
 /* Simple offline support: cache the app shell on install, then answer from the cache.
    Bump CACHE_VERSION whenever any file below changes so users receive the update. */
-const CACHE_VERSION = "fx570es-v2";
+const CACHE_VERSION = "fx570es-v3";
 const APP_SHELL = [
   "./",
   "./index.html",
